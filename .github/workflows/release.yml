@@ -1,0 +1,77 @@
+name: Release Artifacts
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing Git tag to build and attach release assets to"
+        required: false
+        default: "v0.2.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    env:
+      TARGET_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Validate target tag
+        run: |
+          if [[ ! "$TARGET_TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "Invalid release tag: $TARGET_TAG" >&2
+            exit 1
+          fi
+
+      - name: Checkout target tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build single-file HTML report template
+        run: |
+          npm --prefix packages/web ci
+          npm --prefix packages/web run build:single
+          cp packages/web/dist-single/index.html crates/prefixlens-cli/assets/single_report.html
+
+      - name: Build Linux x86_64 CLI binary
+        run: cargo build --release -p prefixlens-cli
+
+      - name: Generate offline demo HTML report
+        run: |
+          ./target/release/prefixlens gen-sample --scenario mcp_unsorted_tools --requests 60 --seed 42 --output /tmp/mcp60.jsonl
+          ./target/release/prefixlens scan /tmp/mcp60.jsonl --engine vllm --block-size 16 --model llama-3.1-70b --precision bf16 --verify-parity --html /tmp/prefixlens-demo-mcp.html
+
+      - name: Build Python wheel
+        run: |
+          pip install maturin
+          cd crates/prefixlens-py && maturin build --release -o /tmp/pl_wheels
+
+      - name: Ensure release exists and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TARGET_TAG" >/dev/null 2>&1; then
+            gh release create "$TARGET_TAG" --verify-tag --title "PrefixLens $TARGET_TAG" --generate-notes
+          fi
+          gh release upload "$TARGET_TAG" \
+            target/release/prefixlens \
+            /tmp/pl_wheels/prefixlens-*.whl \
+            /tmp/prefixlens-demo-mcp.html \
+            --clobber
