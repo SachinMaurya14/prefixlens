@@ -1,0 +1,15 @@
+{
+  "fixture_note": "Synthetic SGLang JSON metrics snapshot for automated calibration tests.",
+  "engine": "sglang",
+  "sglang:cache_hit_rate": 0.242,
+  "sglang:prefix_cache_hits_total": 12915,
+  "sglang:prefix_cache_queries_total": 53370,
+  "ttft_buckets_seconds": [
+    { "le": 0.05, "cumulative": 5 },
+    { "le": 0.1, "cumulative": 12 },
+    { "le": 0.2, "cumulative": 31 },
+    { "le": 0.25, "cumulative": 50 },
+    { "le": 0.3, "cumulative": 59 },
+    { "le": "+Inf", "cumulative": 60 }
+  ]
+}

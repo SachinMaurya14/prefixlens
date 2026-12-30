@@ -1,0 +1,16 @@
+[package]
+name = "prefixlens-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PrefixLens CLI: offline LLM prefix-cache linter, KV-cache simulator, and CI regression gate."
+
+[[bin]]
+name = "prefixlens"
+path = "src/main.rs"
+
+[dependencies]
+prefixlens-core.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true

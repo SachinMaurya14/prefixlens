@@ -1,0 +1,52 @@
+# Editable Hardware Profiles (Dense Tensor Core specs)
+# Sources: published NVIDIA datasheets / vendor specs. Default hourly USD rates are editable references.
+
+[[gpus]]
+id = "h100-sxm-80gb"
+display_name = "NVIDIA H100 SXM 80GB"
+vram_gb = 80.0
+hbm_bw_tbps = 3.35
+bf16_dense_tflops = 989.0
+fp8_dense_tflops = 1979.0
+default_hourly_usd = 3.00
+supports_fp8 = true
+
+[[gpus]]
+id = "h200-sxm-141gb"
+display_name = "NVIDIA H200 SXM 141GB"
+vram_gb = 141.0
+hbm_bw_tbps = 4.80
+bf16_dense_tflops = 989.0
+fp8_dense_tflops = 1979.0
+default_hourly_usd = 3.80
+supports_fp8 = true
+
+[[gpus]]
+id = "b200-sxm-180gb"
+display_name = "NVIDIA B200 SXM 180GB"
+vram_gb = 180.0
+hbm_bw_tbps = 8.00
+bf16_dense_tflops = 2250.0
+fp8_dense_tflops = 4500.0
+default_hourly_usd = 5.50
+supports_fp8 = true
+
+[[gpus]]
+id = "a100-sxm-80gb"
+display_name = "NVIDIA A100 SXM 80GB"
+vram_gb = 80.0
+hbm_bw_tbps = 2.00
+bf16_dense_tflops = 312.0
+fp8_dense_tflops = 312.0
+default_hourly_usd = 1.80
+supports_fp8 = false
+
+[[gpus]]
+id = "l40s-48gb"
+display_name = "NVIDIA L40S 48GB"
+vram_gb = 48.0
+hbm_bw_tbps = 0.864
+bf16_dense_tflops = 362.0
+fp8_dense_tflops = 733.0
+default_hourly_usd = 1.10
+supports_fp8 = true

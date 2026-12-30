@@ -1,0 +1,15 @@
+[package]
+name = "prefixlens-py"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Python bindings (PyO3) for PrefixLens LLM prefix-cache linter and KV-cache simulator."
+
+[lib]
+name = "_prefixlens"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.24", features = ["extension-module"] }
+prefixlens-core = { path = "../prefixlens-core" }
+serde_json = "1.0"

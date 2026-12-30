@@ -1,0 +1,93 @@
+{
+  "schema_version": "2.0",
+  "description": "Deterministic golden parity vectors for PrefixLens block-hash alignment (16/32/64) and BPE boundary-merge detection.",
+  "block_alignment_vectors": [
+    {
+      "id": "shared_20_toks_b16",
+      "description": "20 shared prefix tokens followed by divergence: SGLang b=1 hits 20, vLLM b=16 hits 16, TRT-LLM b=32 hits 0.",
+      "block_size": 16,
+      "prefix_tokens": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+      "suffix_a": [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112],
+      "suffix_b": [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212],
+      "expected_cached_tokens": 16,
+      "expected_partial_tail_tokens": 0,
+      "expected_first_misaligned_block": 1
+    },
+    {
+      "id": "shared_40_toks_b32",
+      "description": "40 shared prefix tokens with 70 total tokens at block_size=32 hits 1 full block (32 tokens) and drops 8 tokens in block 1.",
+      "block_size": 32,
+      "prefix_tokens": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40],
+      "suffix_a": [301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330],
+      "suffix_b": [401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430],
+      "expected_cached_tokens": 32,
+      "expected_partial_tail_tokens": 6,
+      "expected_first_misaligned_block": 1
+    },
+    {
+      "id": "shared_63_toks_b64_zero_hit",
+      "description": "63 shared tokens at block_size=64 misses the entire block 0 because token 63 diverges before completing 64 tokens.",
+      "block_size": 64,
+      "prefix_tokens": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63],
+      "suffix_a": [501, 502, 503, 504, 505],
+      "suffix_b": [601, 602, 603, 604, 605],
+      "expected_cached_tokens": 0,
+      "expected_partial_tail_tokens": 4,
+      "expected_first_misaligned_block": 0
+    },
+    {
+      "id": "shared_64_toks_b64_exact_hit",
+      "description": "64 shared tokens at block_size=64 hits exactly 1 full block (64 tokens).",
+      "block_size": 64,
+      "prefix_tokens": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64],
+      "suffix_a": [701, 702],
+      "suffix_b": [801, 802],
+      "expected_cached_tokens": 64,
+      "expected_partial_tail_tokens": 2,
+      "expected_first_misaligned_block": null
+    },
+    {
+      "id": "early_single_token_flip_b16",
+      "description": "Single token flip at position 2 invalidates block 0 and all chained downstream blocks.",
+      "block_size": 16,
+      "prefix_tokens": [1, 2],
+      "suffix_a": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32],
+      "suffix_b": [999, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32],
+      "expected_cached_tokens": 0,
+      "expected_partial_tail_tokens": 0,
+      "expected_first_misaligned_block": 0
+    }
+  ],
+  "bpe_boundary_vectors": [
+    {
+      "id": "adjacent_alpha_shift",
+      "left": "prefix",
+      "right": "user",
+      "expect_merge_or_shift": true
+    },
+    {
+      "id": "newline_delimited_clean",
+      "left": "prefix\n",
+      "right": "user",
+      "expect_merge_or_shift": false
+    },
+    {
+      "id": "subword_token_merge",
+      "left": "foo",
+      "right": "bar",
+      "expect_merge_or_shift": true
+    },
+    {
+      "id": "trailing_space_word_merge",
+      "left": "hello ",
+      "right": "world",
+      "expect_merge_or_shift": true
+    },
+    {
+      "id": "colon_newline_clean",
+      "left": "Instructions:\n",
+      "right": "User query",
+      "expect_merge_or_shift": false
+    }
+  ]
+}

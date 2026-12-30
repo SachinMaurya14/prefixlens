@@ -1,0 +1,19 @@
+/target/
+/crates/prefixlens-py/target/
+/crates/prefixlens-py/*.whl
+*.whl
+node_modules/
+/packages/web/node_modules/
+/packages/web/dist-web/
+/packages/web/dist-single/
+.vercel/
+.env
+.env.*
+*.pem
+*.key
+*.url.json
+PrefixLens Preview.url.json
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store

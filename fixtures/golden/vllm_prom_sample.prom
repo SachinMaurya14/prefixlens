@@ -1,0 +1,17 @@
+# HELP vllm:prefix_cache_queries_total Total number of prefix cache queries (sample calibration fixture for mcp_unsorted_tools, 60 reqs, seed 42, block_size=16).
+# TYPE vllm:prefix_cache_queries_total counter
+vllm:prefix_cache_queries_total{engine="0",model_name="meta-llama/Llama-3.1-70B"} 53370
+# HELP vllm:prefix_cache_hits_total Total number of prefix cache hits in tokens (observed 26.08% vs PrefixLens simulated 24.94%).
+# TYPE vllm:prefix_cache_hits_total counter
+vllm:prefix_cache_hits_total{engine="0",model_name="meta-llama/Llama-3.1-70B"} 13920
+# HELP vllm:gpu_prefix_cache_hit_rate Observed GPU prefix cache hit rate (0.0-1.0).
+# TYPE vllm:gpu_prefix_cache_hit_rate gauge
+vllm:gpu_prefix_cache_hit_rate{engine="0",model_name="meta-llama/Llama-3.1-70B"} 0.2608
+# HELP vllm:time_to_first_token_seconds_bucket Histogram of time to first token in seconds.
+# TYPE vllm:time_to_first_token_seconds_bucket histogram
+vllm:time_to_first_token_seconds_bucket{model_name="meta-llama/Llama-3.1-70B",le="0.05"} 4
+vllm:time_to_first_token_seconds_bucket{model_name="meta-llama/Llama-3.1-70B",le="0.1"} 10
+vllm:time_to_first_token_seconds_bucket{model_name="meta-llama/Llama-3.1-70B",le="0.2"} 28
+vllm:time_to_first_token_seconds_bucket{model_name="meta-llama/Llama-3.1-70B",le="0.25"} 47
+vllm:time_to_first_token_seconds_bucket{model_name="meta-llama/Llama-3.1-70B",le="0.3"} 58
+vllm:time_to_first_token_seconds_bucket{model_name="meta-llama/Llama-3.1-70B",le="+Inf"} 60

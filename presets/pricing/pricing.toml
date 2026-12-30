@@ -1,0 +1,43 @@
+# Editable Reference Pricing Profiles
+# NOTE: All rates below are configurable reference defaults for offline estimation.
+# Always override with your actual cloud contract / GPU amortization / provider rate card.
+
+[[profiles]]
+id = "self-hosted-default"
+display_name = "Self-Hosted GPU (Reference)"
+mode = "self_hosted"
+gpu_hourly_usd = 3.00
+target_mfu = 0.45
+api_uncached_per_1m_usd = 0.0
+api_cached_per_1m_usd = 0.0
+notes = "Default reference rate; override via CLI --pricing or editable TOML."
+
+[[profiles]]
+id = "api-mid-tier-example"
+display_name = "API Mid-Tier (Editable Example)"
+mode = "api"
+gpu_hourly_usd = 0.0
+target_mfu = 0.0
+api_uncached_per_1m_usd = 2.50
+api_cached_per_1m_usd = 0.25
+notes = "Illustrative 90% cache discount ratio (editable placeholder, not a live vendor quote)."
+
+[[profiles]]
+id = "api-frontier-example"
+display_name = "API Frontier Tier (Editable Example)"
+mode = "api"
+gpu_hourly_usd = 0.0
+target_mfu = 0.0
+api_uncached_per_1m_usd = 3.00
+api_cached_per_1m_usd = 0.30
+notes = "Illustrative frontier cached-input pricing ratio (editable placeholder, not a live vendor quote)."
+
+[[profiles]]
+id = "api-fast-example"
+display_name = "API Fast/Small Tier (Editable Example)"
+mode = "api"
+gpu_hourly_usd = 0.0
+target_mfu = 0.0
+api_uncached_per_1m_usd = 0.50
+api_cached_per_1m_usd = 0.05
+notes = "Illustrative small-model cached-input pricing ratio (editable placeholder, not a live vendor quote)."

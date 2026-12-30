@@ -1,0 +1,45 @@
+name: PrefixLens CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --workspace
+      - run: cargo build --release -p prefixlens-cli
+
+  web-and-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: jetli/wasm-pack-action@v0.4.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: wasm-pack build crates/prefixlens-wasm --target web --out-dir ../../packages/web/src/wasm-pkg --release
+      - run: cd packages/web && npm ci && npm run build && npm test
+
+  python-and-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install maturin pytest
+      - run: cargo build --release -p prefixlens-cli
+      - run: cd crates/prefixlens-py && maturin build --release -o /tmp/pl_wheels && pip install --force-reinstall /tmp/pl_wheels/*.whl
+      - run: pytest tests/python -v

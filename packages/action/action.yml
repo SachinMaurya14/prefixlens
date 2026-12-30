@@ -1,0 +1,177 @@
+name: "PrefixLens Prefix-Cache Gate"
+description: "Audit prompt logs, agent trajectories, or prompt templates for prefix-cache regressions, emit Top-3 deterministic fixes, and export PR Markdown + SARIF reports."
+branding:
+  icon: "layers"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Command mode: diff | scan | lint | calibrate | patch"
+    required: false
+    default: "diff"
+  baseline:
+    description: "Path to baseline JSONL trace (diff mode)"
+    required: false
+  candidate:
+    description: "Path to candidate JSONL trace (diff/scan/patch/calibrate mode)"
+    required: false
+  metrics:
+    description: "Path to Prometheus text or JSON metrics snapshot (calibrate mode)"
+    required: false
+  paths:
+    description: "Space-separated template/schema paths (lint mode)"
+    required: false
+  engine:
+    description: "Serving engine profile: vllm | sglang | trtllm"
+    required: false
+    default: "vllm"
+  model:
+    description: "Model preset ID"
+    required: false
+    default: "llama-3.1-70b"
+  precision:
+    description: "KV precision: bf16 | fp16 | fp8 | int8 | int4"
+    required: false
+    default: "bf16"
+  min-hit-rate-delta:
+    description: "Minimum allowed hit-rate delta in percentage points (e.g. -2.0)"
+    required: false
+    default: "-2.0"
+  max-hit-rate-drop:
+    description: "Maximum allowed hit-rate drop in percentage points (e.g. 2.0)"
+    required: false
+    default: ""
+  fail-on-blast-radius-usd:
+    description: "Fail CI if candidate breaker blast radius exceeds this monthly USD budget"
+    required: false
+    default: ""
+  max-mae:
+    description: "Maximum allowed MAE in calibrate mode"
+    required: false
+    default: "0.05"
+  verify-parity:
+    description: "Run golden block-hash & BPE boundary parity verification (true/false)"
+    required: false
+    default: "true"
+  include-top-patches:
+    description: "Append Top-3 deterministic cheapest fixes to PR Markdown report (true/false)"
+    required: false
+    default: "true"
+  max-risk:
+    description: "Max risk tier for Top-3 patch summary: low | medium | high"
+    required: false
+    default: "medium"
+  sarif-output:
+    description: "Optional file path to save SARIF v2.1.0 annotations"
+    required: false
+    default: "prefixlens.sarif"
+  prefixlens-bin:
+    description: "Path to prefixlens binary (defaults to 'prefixlens' on PATH)"
+    required: false
+    default: "prefixlens"
+
+outputs:
+  markdown-report:
+    description: "Generated Markdown summary path"
+    value: ${{ steps.run.outputs.md_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: run
+      shell: bash
+      run: |
+        set -euo pipefail
+        BIN="${{ inputs.prefixlens-bin }}"
+        MD_PATH="prefixlens-report.md"
+        SARIF_PATH="${{ inputs.sarif-output }}"
+        MODE="${{ inputs.mode }}"
+
+        PARITY_FLAG=""
+        if [ "${{ inputs.verify-parity }}" = "true" ]; then
+          PARITY_FLAG="--verify-parity"
+        fi
+
+        if [ "$MODE" = "lint" ]; then
+          "$BIN" lint ${{ inputs.paths }} --format md > "$MD_PATH"
+          "$BIN" lint ${{ inputs.paths }} --format sarif > "$SARIF_PATH" || true
+        elif [ "$MODE" = "calibrate" ]; then
+          "$BIN" calibrate \
+            --trace "${{ inputs.candidate }}" \
+            --metrics "${{ inputs.metrics }}" \
+            --engine "${{ inputs.engine }}" \
+            --model "${{ inputs.model }}" \
+            --precision "${{ inputs.precision }}" \
+            --max-mae "${{ inputs.max-mae }}" \
+            --format md > "$MD_PATH"
+        elif [ "$MODE" = "patch" ]; then
+          "$BIN" patch "${{ inputs.candidate }}" \
+            --top 3 \
+            --max-risk "${{ inputs.max-risk }}" \
+            --engine "${{ inputs.engine }}" \
+            --model "${{ inputs.model }}" \
+            --precision "${{ inputs.precision }}" \
+            --format md > "$MD_PATH"
+        elif [ "$MODE" = "scan" ]; then
+          "$BIN" scan "${{ inputs.candidate }}" \
+            --engine "${{ inputs.engine }}" \
+            --model "${{ inputs.model }}" \
+            --precision "${{ inputs.precision }}" \
+            $PARITY_FLAG \
+            --format md > "$MD_PATH"
+          "$BIN" scan "${{ inputs.candidate }}" \
+            --engine "${{ inputs.engine }}" \
+            --model "${{ inputs.model }}" \
+            --precision "${{ inputs.precision }}" \
+            $PARITY_FLAG \
+            --format sarif > "$SARIF_PATH"
+        else
+          EXTRA_GATES=""
+          if [ -n "${{ inputs.max-hit-rate-drop }}" ]; then
+            EXTRA_GATES="$EXTRA_GATES --max-hit-rate-drop ${{ inputs.max-hit-rate-drop }}"
+          fi
+          if [ -n "${{ inputs.fail-on-blast-radius-usd }}" ]; then
+            EXTRA_GATES="$EXTRA_GATES --fail-on-blast-radius-usd ${{ inputs.fail-on-blast-radius-usd }}"
+          fi
+          set +e
+          "$BIN" ci-check "${{ inputs.baseline }}" "${{ inputs.candidate }}" \
+            --engine "${{ inputs.engine }}" \
+            --model "${{ inputs.model }}" \
+            --precision "${{ inputs.precision }}" \
+            --min-hit-rate-delta "${{ inputs.min-hit-rate-delta }}" \
+            $EXTRA_GATES \
+            $PARITY_FLAG \
+            --format md > "$MD_PATH"
+          RC=$?
+          "$BIN" ci-check "${{ inputs.baseline }}" "${{ inputs.candidate }}" \
+            --engine "${{ inputs.engine }}" \
+            --model "${{ inputs.model }}" \
+            --precision "${{ inputs.precision }}" \
+            --min-hit-rate-delta "${{ inputs.min-hit-rate-delta }}" \
+            $EXTRA_GATES \
+            $PARITY_FLAG \
+            --format sarif > "$SARIF_PATH" || true
+          set -e
+
+          if [ "${{ inputs.include-top-patches }}" = "true" ] && [ -n "${{ inputs.candidate }}" ]; then
+            echo "" >> "$MD_PATH"
+            "$BIN" patch "${{ inputs.candidate }}" \
+              --top 3 \
+              --max-risk "${{ inputs.max-risk }}" \
+              --engine "${{ inputs.engine }}" \
+              --model "${{ inputs.model }}" \
+              --precision "${{ inputs.precision }}" \
+              --format md >> "$MD_PATH" || true
+          fi
+
+          echo "md_path=$MD_PATH" >> "$GITHUB_OUTPUT"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            cat "$MD_PATH" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $RC
+        fi
+
+        echo "md_path=$MD_PATH" >> "$GITHUB_OUTPUT"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "$MD_PATH" >> "$GITHUB_STEP_SUMMARY"
+        fi

@@ -1,0 +1,17 @@
+{
+  "name": "prefixlens-wasm",
+  "type": "module",
+  "description": "WebAssembly bindings for PrefixLens client-side browser analysis.",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "files": [
+    "prefixlens_wasm_bg.wasm",
+    "prefixlens_wasm.js",
+    "prefixlens_wasm.d.ts"
+  ],
+  "main": "prefixlens_wasm.js",
+  "types": "prefixlens_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
