@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { RadixNodeSummary } from '../types';
 import { formatInt } from './ProvenanceBadge';
 
@@ -64,6 +64,11 @@ function nodeFill(status: string): string {
 export function RadixTreeView({ tree }: { tree: RadixNodeSummary }) {
   const [zoomId, setZoomId] = useState<number>(tree.id);
   const [selectedId, setSelectedId] = useState<number>(tree.id);
+
+  useEffect(() => {
+    setZoomId(tree.id);
+    setSelectedId(tree.id);
+  }, [tree]);
 
   const path = useMemo(() => findPath(tree, zoomId) ?? [tree], [tree, zoomId]);
   const zoomNode = path[path.length - 1] ?? tree;
@@ -201,7 +206,7 @@ export function RadixTreeView({ tree }: { tree: RadixNodeSummary }) {
           <button
             type="button"
             className="btn btn-sm"
-            disabled={selected.children.length === 0}
+            disabled={selected.children.length === 0 || selected.id === zoomNode.id}
             onClick={() => setZoomId(selected.id)}
           >
             Zoom subtree

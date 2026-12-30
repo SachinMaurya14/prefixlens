@@ -146,3 +146,42 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn refactor_savings_never_exceed_static_max_waste() {
+    for scenario in [
+        DemoScenario::McpUnsortedTools,
+        DemoScenario::RagTimestampHeader,
+        DemoScenario::CodingAgentCompaction,
+    ] {
+        let jsonl = generate_sample_jsonl(scenario, 120, 42);
+        for pricing_id in ["self-hosted-default", "api-mid-tier-example"] {
+            let cfg = AnalysisConfig {
+                engine: EngineKind::Vllm,
+                block_size: Some(16),
+                model_id: "llama-3.1-70b".into(),
+                precision: KvPrecision::Bf16,
+                pricing_id: pricing_id.into(),
+                ..Default::default()
+            };
+            let rep = analyze_jsonl(&jsonl, &cfg).unwrap();
+            assert!(
+                rep.refactor_comparison.monthly_savings_usd
+                    <= rep.cost.monthly_waste_vs_theoretical_usd + 1e-6,
+                "scenario={scenario:?} pricing={pricing_id}: savings {} > waste {}",
+                rep.refactor_comparison.monthly_savings_usd,
+                rep.cost.monthly_waste_vs_theoretical_usd
+            );
+            assert!(
+                (rep.refactor_comparison.monthly_savings_usd
+                    - rep.cost.monthly_waste_vs_theoretical_usd)
+                    .abs()
+                    < 0.01,
+                "expected exact penny parity when evaluating full recommended stack: {} vs {}",
+                rep.refactor_comparison.monthly_savings_usd,
+                rep.cost.monthly_waste_vs_theoretical_usd
+            );
+        }
+    }
+}
+

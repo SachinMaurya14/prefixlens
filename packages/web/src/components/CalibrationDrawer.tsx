@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { wasmClient } from '../engine/wasmClient';
 import type { AnalysisConfig, CalibrationReport } from '../types';
 import { formatPct, ProvenanceBadge } from './ProvenanceBadge';
@@ -9,39 +9,75 @@ interface Props {
   interactive: boolean;
 }
 
+const MIN_MAX_MAE = 0.005;
+const MAX_MAX_MAE = 0.5;
+
 export function CalibrationDrawer({ rawJsonl, config, interactive }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const reqSeqRef = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [maxMae, setMaxMae] = useState(0.05);
+  const [maxMaeDraft, setMaxMaeDraft] = useState('0.05');
+  const [lastMetrics, setLastMetrics] = useState<{ name: string; text: string } | null>(null);
   const [cal, setCal] = useState<CalibrationReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sourceName, setSourceName] = useState<string>('');
 
-  async function evaluateMetrics(name: string, text: string) {
+  async function evaluateMetrics(name: string, text: string, threshold: number) {
     if (!interactive || !rawJsonl) {
       setError('Calibration requires an active trace in the WASM web app.');
       return;
     }
+    const seq = ++reqSeqRef.current;
     setError(null);
     setSourceName(name);
     try {
-      const res = await wasmClient.calibrate(rawJsonl, text, config, maxMae);
-      setCal(res);
+      const res = await wasmClient.calibrate(rawJsonl, text, config, threshold);
+      if (seq === reqSeqRef.current) {
+        setCal(res);
+      }
     } catch (e) {
-      setCal(null);
-      setError(e instanceof Error ? e.message : String(e));
+      if (seq === reqSeqRef.current) {
+        setCal(null);
+        setError(e instanceof Error ? e.message : String(e));
+      }
     }
   }
+
+  useEffect(() => {
+    if (!rawJsonl) {
+      setCal(null);
+      setLastMetrics(null);
+      setSourceName('');
+      return;
+    }
+    if (lastMetrics && interactive) {
+      void evaluateMetrics(lastMetrics.name, lastMetrics.text, maxMae);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawJsonl, config, maxMae, interactive]);
 
   function handleFile(file: File | undefined) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        void evaluateMetrics(file.name, reader.result);
+        const text = reader.result;
+        setLastMetrics({ name: file.name, text });
+        void evaluateMetrics(file.name, text, maxMae);
       }
     };
     reader.readAsText(file);
+  }
+
+  function commitMaxMae(raw: string) {
+    const parsed = Number(raw);
+    const clamped =
+      raw.trim() === '' || !Number.isFinite(parsed)
+        ? 0.05
+        : Math.min(MAX_MAX_MAE, Math.max(MIN_MAX_MAE, parsed));
+    setMaxMae(clamped);
+    setMaxMaeDraft(String(clamped));
   }
 
   const badgeCls =
@@ -107,19 +143,33 @@ export function CalibrationDrawer({ rawJsonl, config, interactive }: Props) {
             type="file"
             accept=".prom,.txt,.json"
             style={{ display: 'none' }}
-            onChange={(e) => handleFile(e.target.files?.[0])}
+            onChange={(e) => {
+              handleFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
           />
           <div className="field" style={{ width: 120 }}>
             <label htmlFor="cal-max-mae">Max MAE</label>
             <input
               id="cal-max-mae"
               type="number"
-              min={0.005}
-              max={0.5}
+              min={MIN_MAX_MAE}
+              max={MAX_MAX_MAE}
               step={0.005}
-              value={maxMae}
+              value={maxMaeDraft}
               disabled={!interactive}
-              onChange={(e) => setMaxMae(Number(e.target.value) || 0.05)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setMaxMaeDraft(raw);
+                const parsed = Number(raw);
+                if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= MIN_MAX_MAE && parsed <= MAX_MAX_MAE) {
+                  setMaxMae(parsed);
+                }
+              }}
+              onBlur={() => commitMaxMae(maxMaeDraft)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitMaxMae(maxMaeDraft);
+              }}
             />
           </div>
         </div>

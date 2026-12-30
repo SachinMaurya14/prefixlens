@@ -40,6 +40,16 @@ function UnifiedDiffBlock({ diff }: { diff: string }) {
   );
 }
 
+function formatSignedPp(v: number): string {
+  const clean = Math.abs(v) < 0.005 ? 0 : v;
+  return `${clean >= 0 ? '+' : ''}${clean.toFixed(2)}pp`;
+}
+
+function formatSavingsMs(v: number): string {
+  if (Math.abs(v) < 0.005) return '0.00 ms';
+  return `${v > 0 ? '-' : '+'}${Math.abs(v).toFixed(2)} ms`;
+}
+
 export function DiffRefactorPanel({
   breakers,
   bpeWarnings,
@@ -52,26 +62,36 @@ export function DiffRefactorPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   function copyDiff(id: string, diff: string) {
-    void navigator.clipboard?.writeText(diff).then(() => {
-      setCopiedId(id);
-      setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
-    });
+    if (!navigator.clipboard?.writeText) return;
+    void navigator.clipboard
+      .writeText(diff)
+      .then(() => {
+        setCopiedId(id);
+        setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+      })
+      .catch(() => {
+        // Clipboard permission unavailable; leave button state unchanged.
+      });
   }
+
+  const targetModeLabel =
+    comparison.applied_patch_ids.length === 0
+      ? 'Projected Target (All Recommended)'
+      : `Selected Patch Stack (${comparison.applied_patch_ids.length} active)`;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="kpi-strip">
         <div className="kpi-cell">
           <div className="kpi-head">
-            <span className="kpi-label">Infinite-Cache Hit Rate</span>
+            <span className="kpi-label">{targetModeLabel}</span>
             <ProvenanceBadge tag="exact" />
           </div>
           <div className="kpi-value" style={{ fontSize: 18 }}>
             {formatPct(comparison.baseline_hit_rate)} → <span className="tone-hit">{formatPct(comparison.refactored_hit_rate)}</span>
           </div>
           <div className="kpi-sub mono">
-            {comparison.hit_rate_delta_pp >= 0 ? '+' : ''}
-            {comparison.hit_rate_delta_pp.toFixed(2)}pp · max {formatPct(comparison.theoretical_static_max_hit_rate)}
+            {formatSignedPp(comparison.hit_rate_delta_pp)} · max {formatPct(comparison.theoretical_static_max_hit_rate)}
           </div>
         </div>
         <div className="kpi-cell">
@@ -119,8 +139,10 @@ export function DiffRefactorPanel({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span className="mono" style={{ fontSize: 11.5 }}>
-                      <span className="tone-hit">+{tp.hit_rate_delta_pp.toFixed(2)}pp</span> ·{' '}
-                      {formatUsd(tp.monthly_savings_usd)}/mo · -{tp.ttft_savings_ms.toFixed(2)} ms
+                      <span className={tp.hit_rate_delta_pp >= 0 ? 'tone-hit' : 'tone-warn'}>
+                        {formatSignedPp(tp.hit_rate_delta_pp)}
+                      </span>{' '}
+                      · {formatUsd(tp.monthly_savings_usd)}/mo · {formatSavingsMs(tp.ttft_savings_ms)}
                     </span>
                     <button
                       type="button"
@@ -186,7 +208,9 @@ export function DiffRefactorPanel({
         <div className="panel-header">
           <h2>Interactive What-If Patch Stack</h2>
           <span className="kpi-sub">
-            {interactive ? 'Toggle patches to recompute live in WASM' : 'Static report snapshot'}
+            {interactive
+              ? 'All unchecked = previewing full recommended stack above; toggle any box to isolate a subset'
+              : 'Static report snapshot'}
           </span>
         </div>
         {patches.length === 0 ? (
@@ -210,8 +234,10 @@ export function DiffRefactorPanel({
                     <RiskBadge level={p.risk} />
                   </div>
                   <div className="mono" style={{ fontSize: 11.5 }}>
-                    <span className="tone-hit">+{p.projected_hit_rate_delta_pp.toFixed(2)}pp</span> ·{' '}
-                    {formatUsd(p.projected_monthly_savings_usd)}/mo · -{p.projected_ttft_savings_ms.toFixed(2)} ms
+                    <span className={p.projected_hit_rate_delta_pp >= 0 ? 'tone-hit' : 'tone-warn'}>
+                      {formatSignedPp(p.projected_hit_rate_delta_pp)}
+                    </span>{' '}
+                    · {formatUsd(p.projected_monthly_savings_usd)}/mo · {formatSavingsMs(p.projected_ttft_savings_ms)}
                   </div>
                 </div>
                 <p className="panel-desc">{p.description}</p>

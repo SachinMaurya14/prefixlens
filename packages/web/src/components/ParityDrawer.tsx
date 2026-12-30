@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { ParityReport } from '../types';
 import { formatInt } from './ProvenanceBadge';
 
@@ -8,6 +9,17 @@ export function ParityDrawer({
   parity: ParityReport;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        onClose();
+        document.getElementById('parity-toggle-btn')?.focus();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div className="drawer" role="region" aria-label="Tokenizer and block-hash parity details">
       <div className="panel-header" style={{ marginBottom: 4 }}>

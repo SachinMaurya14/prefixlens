@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AnalysisConfig, EngineKind, KvPrecision, PresetCatalog, RoutingPolicy } from '../types';
 
 export const DEMO_SCENARIOS = [
@@ -23,23 +23,27 @@ interface Props {
   config: AnalysisConfig;
   presets: PresetCatalog | null;
   interactive: boolean;
-  busy: boolean;
   onConfigChange: (next: AnalysisConfig) => void;
   onUploadFile: (fileName: string, content: string) => void;
-  onExportRedacted: () => void;
 }
+
+const MIN_MONTHLY_REQS = 1000;
+const MAX_MONTHLY_REQS = 10_000_000_000;
 
 export function ControlsSidebar({
   config,
   presets,
   interactive,
-  busy,
   onConfigChange,
   onUploadFile,
-  onExportRedacted,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [monthlyDraft, setMonthlyDraft] = useState(String(config.monthly_requests ?? 1000000));
+
+  useEffect(() => {
+    setMonthlyDraft(String(config.monthly_requests ?? 1000000));
+  }, [config.monthly_requests]);
 
   function readFile(file: File | undefined) {
     if (!file) return;
@@ -54,6 +58,18 @@ export function ControlsSidebar({
 
   function update<K extends keyof AnalysisConfig>(key: K, value: AnalysisConfig[K]) {
     onConfigChange({ ...config, [key]: value });
+  }
+
+  function commitMonthly(raw: string) {
+    const parsed = Number(raw);
+    const next =
+      raw.trim() === '' || !Number.isFinite(parsed)
+        ? 1_000_000
+        : Math.min(MAX_MONTHLY_REQS, Math.max(MIN_MONTHLY_REQS, Math.round(parsed)));
+    setMonthlyDraft(String(next));
+    if (next !== (config.monthly_requests ?? 1_000_000)) {
+      update('monthly_requests', next);
+    }
   }
 
   return (
@@ -91,7 +107,10 @@ export function ControlsSidebar({
             type="file"
             accept=".jsonl,.json,.txt,.log"
             style={{ display: 'none' }}
-            onChange={(e) => readFile(e.target.files?.[0])}
+            onChange={(e) => {
+              readFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
           />
         </div>
       )}
@@ -203,7 +222,7 @@ export function ControlsSidebar({
         </div>
 
         <div className="field">
-          <label htmlFor="cfg-routing">Routing Policy</label>
+          <label htmlFor="cfg-routing">Routing Policy (Highlight)</label>
           <select
             id="cfg-routing"
             value={config.routing}
@@ -214,6 +233,7 @@ export function ControlsSidebar({
             <option value="session_sticky">Session-Sticky</option>
             <option value="round_robin">Round-Robin</option>
           </select>
+          <span className="field-hint">Highlights target row in multi-replica comparison.</span>
         </div>
       </div>
 
@@ -256,29 +276,28 @@ export function ControlsSidebar({
           <input
             id="cfg-monthly"
             type="number"
-            min={1000}
+            min={MIN_MONTHLY_REQS}
+            max={MAX_MONTHLY_REQS}
             step={100000}
-            value={config.monthly_requests ?? 1000000}
+            value={monthlyDraft}
             disabled={!interactive}
-            onChange={(e) => update('monthly_requests', Math.max(1000, Number(e.target.value) || 1000000))}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setMonthlyDraft(raw);
+              const parsed = Number(raw);
+              if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= MIN_MONTHLY_REQS && parsed <= MAX_MONTHLY_REQS) {
+                update('monthly_requests', Math.round(parsed));
+              }
+            }}
+            onBlur={() => commitMonthly(monthlyDraft)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitMonthly(monthlyDraft);
+              }
+            }}
           />
         </div>
       </div>
-
-      {interactive && (
-        <div className="sidebar-group">
-          <button
-            type="button"
-            id="export-redacted-btn"
-            className="btn"
-            style={{ justifyContent: 'center' }}
-            disabled={busy}
-            onClick={onExportRedacted}
-          >
-            Export redacted bundle
-          </button>
-        </div>
-      )}
     </aside>
   );
 }

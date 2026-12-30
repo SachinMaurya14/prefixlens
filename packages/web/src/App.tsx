@@ -40,26 +40,41 @@ const TABS: { id: TabId; label: string; icon: typeof Activity }[] = [
   { id: 'lint', label: 'Static Linter', icon: TerminalSquare },
 ];
 
+function formatEngineName(engine: string): string {
+  switch (engine) {
+    case 'vllm':
+      return 'vLLM';
+    case 'sglang':
+      return 'SGLang';
+    case 'trtllm':
+      return 'TRT-LLM';
+    default:
+      return engine.toUpperCase();
+  }
+}
+
 export function App() {
   const embedded = useRef<AnalysisReport | null>(readEmbeddedReport());
   const singleFile = isSingleFileMode() && embedded.current !== null;
   const interactive = !singleFile;
   const topFileRef = useRef<HTMLInputElement>(null);
+  const emptyFileRef = useRef<HTMLInputElement>(null);
+  const reqSeqRef = useRef(0);
 
   const [theme, setTheme] = useState<'system' | 'light' | 'dark'>('system');
   const [tab, setTab] = useState<TabId>('overview');
   const [parityOpen, setParityOpen] = useState(false);
+  const [emptyDragging, setEmptyDragging] = useState(false);
   const [presets, setPresets] = useState<PresetCatalog | null>(null);
   const [config, setConfig] = useState<AnalysisConfig>(
     embedded.current?.config ?? DEFAULT_CONFIG
   );
   const [rawJsonl, setRawJsonl] = useState<string>('');
   const [sourceLabel, setSourceLabel] = useState<string>(
-    embedded.current ? 'Embedded CLI Report' : 'MCP Unsorted Tool Schemas (120 synthetic reqs)'
+    embedded.current ? 'Embedded CLI Report' : 'No trace loaded'
   );
-  const [activeDemo, setActiveDemo] = useState<string>(
-    embedded.current ? '' : 'mcp_unsorted_tools'
-  );
+  const [isSyntheticSample, setIsSyntheticSample] = useState<boolean>(false);
+  const [activeDemo, setActiveDemo] = useState<string>('');
   const [report, setReport] = useState<AnalysisReport | null>(embedded.current);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,27 +92,16 @@ export function App() {
   useEffect(() => {
     if (!interactive) return;
     let cancelled = false;
-    setBusy(true);
     (async () => {
       try {
-        const [cat, demoJsonl] = await Promise.all([
-          wasmClient.listPresets(),
-          wasmClient.generateDemo('mcp_unsorted_tools', 120, 42),
-        ]);
-        if (cancelled) return;
-        setPresets(cat);
-        setRawJsonl(demoJsonl);
-        const rep = await wasmClient.analyze(demoJsonl, DEFAULT_CONFIG);
+        const cat = await wasmClient.listPresets();
         if (!cancelled) {
-          setReport(rep);
-          setError(null);
+          setPresets(cat);
         }
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : String(e));
         }
-      } finally {
-        if (!cancelled) setBusy(false);
       }
     })();
     return () => {
@@ -106,15 +110,23 @@ export function App() {
   }, [interactive]);
 
   async function runAnalysis(jsonl: string, nextCfg: AnalysisConfig) {
+    const seq = ++reqSeqRef.current;
     setBusy(true);
     setError(null);
     try {
       const rep = await wasmClient.analyze(jsonl, nextCfg);
+      if (seq !== reqSeqRef.current) return;
       setReport(rep);
+      if (rep.parse_stats.parsed_events === 0) {
+        setError('Uploaded file contained 0 valid trace events. Load a JSONL trace or .prefixlens.json bundle.');
+      }
     } catch (e) {
+      if (seq !== reqSeqRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (seq === reqSeqRef.current) {
+        setBusy(false);
+      }
     }
   }
 
@@ -127,29 +139,46 @@ export function App() {
 
   async function handleSelectDemo(scenarioId: string) {
     if (!scenarioId) return;
+    const seq = ++reqSeqRef.current;
     setReadOnlyBundle(false);
     setActiveDemo(scenarioId);
+    setIsSyntheticSample(true);
     const nextCfg: AnalysisConfig = { ...config, apply_patch_ids: [] };
     setConfig(nextCfg);
     setBusy(true);
     setError(null);
     try {
       const demo = await wasmClient.generateDemo(scenarioId, 120, 42);
+      if (seq !== reqSeqRef.current) return;
       setRawJsonl(demo);
       const niceName = DEMO_SCENARIOS.find((d) => d.id === scenarioId)?.title ?? scenarioId;
       setSourceLabel(`${niceName} (120 synthetic reqs)`);
       const rep = await wasmClient.analyze(demo, nextCfg);
+      if (seq !== reqSeqRef.current) return;
       setReport(rep);
     } catch (e) {
+      if (seq !== reqSeqRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (seq === reqSeqRef.current) {
+        setBusy(false);
+      }
     }
   }
 
   function handleUploadFile(fileName: string, content: string) {
+    reqSeqRef.current += 1;
     setActiveDemo('');
+    setIsSyntheticSample(false);
     setError(null);
+    if (!content.trim()) {
+      setReadOnlyBundle(false);
+      setRawJsonl('');
+      setReport(null);
+      setSourceLabel(fileName);
+      setError('Uploaded file is empty (0 bytes / whitespace only).');
+      return;
+    }
     if (content.trimStart().startsWith('{') && fileName.endsWith('.json')) {
       try {
         const parsed = JSON.parse(content) as RedactedBundle | AnalysisReport;
@@ -211,13 +240,20 @@ export function App() {
 
   const parity = report?.parity_report;
   const parityShort = parity
-    ? `${parity.tokenizer_mode} · ${parity.golden_parity_passed ? 'PARITY OK' : 'PARITY FAIL'}`
+    ? parity.tokenizer_mode === 'approximate_wasm' && parity.golden_parity_passed
+      ? `approx_wasm · golden ${parity.golden_checks_passed}/${parity.golden_checks_run}`
+      : `${parity.tokenizer_mode} · ${
+          parity.golden_parity_passed
+            ? `golden ${parity.golden_checks_passed}/${parity.golden_checks_run}`
+            : 'PARITY FAIL'
+        }`
     : singleFile
     ? 'offline_snapshot'
-    : 'initializing';
+    : 'no trace · wasm ready';
 
   return (
     <div className="app-shell">
+      <div className="sticky-chrome">
       <header className="topbar">
         <div className="topbar-left">
           <div className="brand">
@@ -235,7 +271,9 @@ export function App() {
               disabled={busy}
               onChange={(e) => void handleSelectDemo(e.target.value)}
             >
-              {activeDemo === '' && <option value="">Custom uploaded trace</option>}
+              {activeDemo === '' && (
+                <option value="">{report ? 'Custom uploaded trace' : 'No trace loaded'}</option>
+              )}
               {DEMO_SCENARIOS.map((d) => (
                 <option key={d.id} value={d.id}>
                   Demo: {d.title}
@@ -256,7 +294,7 @@ export function App() {
             <span
               className={`status-dot ${
                 !parity
-                  ? 'status-dot-warn'
+                  ? 'status-dot-idle'
                   : !parity.golden_parity_passed
                   ? 'status-dot-bad'
                   : parity.tokenizer_mode === 'approximate_wasm'
@@ -293,10 +331,12 @@ export function App() {
                     if (typeof reader.result === 'string') handleUploadFile(file.name, reader.result);
                   };
                   reader.readAsText(file);
+                  e.target.value = '';
                 }}
               />
               <button
                 type="button"
+                id="export-redacted-btn"
                 className="btn"
                 disabled={busy || !rawJsonl}
                 onClick={() => void handleExportRedacted()}
@@ -321,33 +361,37 @@ export function App() {
       {parityOpen && parity && (
         <ParityDrawer parity={parity} onClose={() => setParityOpen(false)} />
       )}
+      </div>
 
       <div className="workspace">
         <ControlsSidebar
           config={config}
           presets={presets}
           interactive={interactive && !readOnlyBundle}
-          busy={busy}
           onConfigChange={handleConfigChange}
           onUploadFile={handleUploadFile}
-          onExportRedacted={() => void handleExportRedacted()}
         />
 
         <main className="content">
           <div className="status-line">
-            <div>
-              <strong style={{ color: 'var(--ink)' }}>Trace:</strong>{' '}
-              <span className="mono">{sourceLabel}</span>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+              <span>
+                <strong style={{ color: 'var(--ink)' }}>Trace:</strong>{' '}
+                <span className="mono">{sourceLabel}</span>
+              </span>
+              {isSyntheticSample && report && (
+                <span className="badge badge-synthetic">SYNTHETIC SAMPLE</span>
+              )}
               {report?.redacted && (
-                <span className="badge badge-exact" style={{ marginLeft: 8 }}>
+                <span className="badge badge-exact">
                   REDACTED ({report.redaction_salt_fingerprint})
                 </span>
               )}
-              {busy && <span style={{ marginLeft: 10 }} className="tone-accent">Computing in WASM…</span>}
+              {busy && <span className="tone-accent">Computing in WASM…</span>}
             </div>
             {report && (
               <div className="mono" style={{ fontSize: 11.5 }}>
-                {report.model.display_name} · {report.config.engine.toUpperCase()} (block=
+                {report.model.display_name} · {formatEngineName(report.config.engine)} (block=
                 {report.config.block_size ?? (report.config.engine === 'vllm' ? 16 : report.config.engine === 'trtllm' ? 32 : 1)}) · {report.config.precision.toUpperCase()}
               </div>
             )}
@@ -389,14 +433,93 @@ export function App() {
             ))}
           </div>
 
-          {!report && !busy && (
-            <section className="panel">
-              <h2>No trace loaded</h2>
-              <p className="panel-desc">Choose a demo trace in the header or drop a JSONL file in the sidebar.</p>
+          {tab === 'lint' ? (
+            <div id="panel-lint" role="tabpanel" aria-labelledby="tab-lint">
+              <StaticLinterPanel interactive={interactive} />
+            </div>
+          ) : !report && !busy ? (
+            <section
+              id={`panel-${tab}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${tab}`}
+              className={`empty-state ${emptyDragging ? 'is-drag' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setEmptyDragging(true);
+              }}
+              onDragLeave={() => setEmptyDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setEmptyDragging(false);
+                const file = e.dataTransfer.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === 'string') handleUploadFile(file.name, reader.result);
+                };
+                reader.readAsText(file);
+              }}
+            >
+              <div className="empty-state-inner">
+                <h2>Load local JSONL or <code>.prefixlens.json</code> trace</h2>
+                <p className="panel-desc" style={{ marginBottom: 14 }}>
+                  100% client-side WebAssembly analysis — zero uploads, zero network calls, zero GPU required.
+                  Drop a trace file here or pick one from disk to inspect radix prefixes, KV VRAM waste, and cache breakers.
+                </p>
+                {interactive && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
+                      <button
+                        type="button"
+                        id="empty-load-trace-btn"
+                        className="btn btn-accent"
+                        onClick={() => emptyFileRef.current?.click()}
+                      >
+                        <Upload size={13} aria-hidden="true" />
+                        Load local trace file
+                      </button>
+                      <input
+                        ref={emptyFileRef}
+                        type="file"
+                        accept=".jsonl,.json,.txt,.log"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') handleUploadFile(file.name, reader.result);
+                          };
+                          reader.readAsText(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
+                    <div className="empty-sample-divider" />
+                    <p className="empty-sample-label">Load synthetic sample:</p>
+                    <div className="sample-row">
+                      {DEMO_SCENARIOS.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          id={`sample-btn-${d.id}`}
+                          className="btn"
+                          onClick={() => void handleSelectDemo(d.id)}
+                          title={d.desc}
+                        >
+                          {d.id === 'mcp_unsorted_tools'
+                            ? 'MCP Unsorted Tools'
+                            : d.id === 'rag_timestamp_header'
+                            ? 'RAG Timestamp Prefix'
+                            : 'Coding Agent Compaction'}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
             </section>
-          )}
-
-          {report && (
+          ) : report ? (
             <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
               {tab === 'overview' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -431,9 +554,16 @@ export function App() {
                         <ProvenanceBadge tag="exact" />
                       </div>
                       <div className="kpi-value tone-hit">{formatPct(report.refactor_comparison.refactored_hit_rate)}</div>
-                      <div className="kpi-sub mono">
-                        {report.refactor_comparison.hit_rate_delta_pp >= 0 ? '+' : ''}
-                        {report.refactor_comparison.hit_rate_delta_pp.toFixed(2)}pp · {formatUsd(report.refactor_comparison.monthly_savings_usd)}/mo
+                      <div className="kpi-sub mono" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span>
+                          {report.refactor_comparison.hit_rate_delta_pp >= 0 ? '+' : ''}
+                          {report.refactor_comparison.hit_rate_delta_pp.toFixed(2)}pp
+                        </span>
+                        <span>·</span>
+                        <span className="inline-est" title="Estimated monthly savings based on analytical prefill/cost model">
+                          {formatUsd(report.refactor_comparison.monthly_savings_usd)}/mo
+                          <span className="inline-est-tag" aria-label="Estimated">○ EST</span>
+                        </span>
                       </div>
                     </div>
 
@@ -507,7 +637,11 @@ export function App() {
                         <table>
                           <tbody>
                             <tr>
-                              <td>Self-hosted GPU prefill</td>
+                              <td>
+                                {report.cost.pricing_mode === 'api'
+                                  ? 'API cached-input (active)'
+                                  : 'Self-hosted GPU prefill'}
+                              </td>
                               <td className="num">{formatUsd(report.cost.monthly_cost_current_usd)} / mo</td>
                             </tr>
                             <tr>
@@ -515,8 +649,19 @@ export function App() {
                               <td className="num">{formatUsd(report.cost.monthly_cost_no_cache_usd)} / mo</td>
                             </tr>
                             <tr>
-                              <td>API cached-input lens</td>
-                              <td className="num">{formatUsd(report.cost.monthly_api_cost_current_usd)} / mo</td>
+                              <td>
+                                {report.cost.pricing_mode === 'api'
+                                  ? 'API no-cache reference'
+                                  : 'API cached-input lens'}
+                              </td>
+                              <td className="num">
+                                {formatUsd(
+                                  report.cost.pricing_mode === 'api'
+                                    ? report.cost.monthly_api_cost_no_cache_usd
+                                    : report.cost.monthly_api_cost_current_usd
+                                )}{' '}
+                                / mo
+                              </td>
                             </tr>
                             <tr>
                               <td>Waste vs. static max</td>
@@ -536,7 +681,7 @@ export function App() {
                     </section>
                   </div>
 
-                  <RoutingComparisonCard routing={report.routing_comparison} />
+                  <RoutingComparisonCard routing={report.routing_comparison} selectedPolicy={config.routing} />
 
                   <footer className="footer-note">
                     <span>
@@ -556,7 +701,7 @@ export function App() {
                     <MissRatioChart data={report.miss_ratio_curve} currentBudgetGb={config.kv_budget_gb} />
                     <ReuseHistogramCard buckets={report.reuse_distance_histogram} />
                   </div>
-                  <RoutingComparisonCard routing={report.routing_comparison} />
+                  <RoutingComparisonCard routing={report.routing_comparison} selectedPolicy={config.routing} />
                 </div>
               )}
 
@@ -571,10 +716,8 @@ export function App() {
                   onTogglePatch={handleTogglePatch}
                 />
               )}
-
-              {tab === 'lint' && <StaticLinterPanel interactive={interactive} />}
             </div>
-          )}
+          ) : null}
         </main>
       </div>
     </div>

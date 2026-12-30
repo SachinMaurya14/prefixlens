@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   MissRatioPoint,
   ReuseDistanceBucket,
   RoutingComparison,
+  RoutingPolicy,
   TrajectoryCliff,
   TurnDecayPoint,
 } from '../types';
@@ -29,6 +30,10 @@ export function TurnDecayChart({
   const [selectedTurn, setSelectedTurn] = useState<number | null>(
     cliffs.length > 0 ? cliffs[0].turn_idx : null
   );
+
+  useEffect(() => {
+    setSelectedTurn(cliffs.length > 0 ? cliffs[0].turn_idx : null);
+  }, [cliffs]);
 
   if (!data.length) {
     return (
@@ -265,7 +270,7 @@ export function MissRatioChart({
   return (
     <section className="panel">
       <div className="panel-header">
-        <h2>Miss Ratio / KV Budget Curve</h2>
+        <h2>KV Budget vs. Hit Rate Curve</h2>
         <ProvenanceBadge tag="simulated" />
       </div>
       <p className="panel-desc">Sweeps KV-cache pool size (GB) to separate capacity thrashing from prefix-breaker waste.</p>
@@ -306,7 +311,13 @@ export function MissRatioChart({
   );
 }
 
-export function RoutingComparisonCard({ routing }: { routing: RoutingComparison }) {
+export function RoutingComparisonCard({
+  routing,
+  selectedPolicy,
+}: {
+  routing: RoutingComparison;
+  selectedPolicy?: RoutingPolicy;
+}) {
   const labelMap: Record<string, string> = {
     round_robin: 'Round-Robin',
     session_sticky: 'Session-Sticky',
@@ -316,13 +327,16 @@ export function RoutingComparisonCard({ routing }: { routing: RoutingComparison 
   return (
     <section className="panel">
       <div className="panel-header">
-        <h2>Multi-Replica Routing ({routing.replicas}× Replicas)</h2>
+        <h2>
+          Multi-Replica Routing ({routing.replicas}× {routing.replicas === 1 ? 'Replica' : 'Replicas'})
+        </h2>
         <ProvenanceBadge tag="simulated" />
       </div>
-      <p className="panel-desc">Compares cache fragmentation across replicas with identical per-replica KV VRAM pools.</p>
+      <p className="panel-desc">Compares cache fragmentation and eviction across replicas with identical per-replica KV VRAM pools.</p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {routing.results.map((r) => {
           const pct = Math.max(0, Math.min(100, r.hit_rate * 100));
+          const isSelected = selectedPolicy === r.policy;
           const color =
             r.policy === 'prefix_aware'
               ? 'var(--hit)'
@@ -330,16 +344,19 @@ export function RoutingComparisonCard({ routing }: { routing: RoutingComparison 
               ? 'var(--accent)'
               : 'var(--warn)';
           return (
-            <div key={r.policy}>
+            <div key={r.policy} className={isSelected ? 'routing-row-active' : undefined}>
               <div className="field-row" style={{ marginBottom: 3 }}>
-                <span style={{ fontWeight: 500 }}>{labelMap[r.policy] ?? r.policy}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
+                  {labelMap[r.policy] ?? r.policy}
+                  {isSelected && <span className="badge badge-active">TARGET</span>}
+                </span>
                 <span className="mono">{pct.toFixed(2)}% hit</span>
               </div>
               <div style={{ height: 8, borderRadius: 2, background: 'var(--bg-subtle)', overflow: 'hidden' }}>
                 <div style={{ width: `${pct}%`, height: '100%', background: color }} />
               </div>
               <div className="kpi-sub mono" style={{ marginTop: 2 }}>
-                cached {formatInt(r.cached_tokens)} · eviction loss {formatInt(r.eviction_miss_tokens)} toks
+                cached {formatInt(r.cached_tokens)} · miss vs. ideal {formatInt(r.eviction_miss_tokens)} toks
               </div>
             </div>
           );

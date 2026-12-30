@@ -136,7 +136,7 @@ pub fn analyze_events(
     let theoretical_static_max =
         ratio(all_ref_sim.infinite_cached_tokens, all_ref_sim.total_prompt_tokens).max(inf_hit);
 
-    let cost = compute_cost_breakdown(
+    let mut cost = compute_cost_breakdown(
         &sim.per_req_simulated,
         theoretical_static_max,
         &model,
@@ -145,6 +145,19 @@ pub fn analyze_events(
         config.precision,
         config.monthly_requests,
     );
+    let all_ref_cost = compute_cost_breakdown(
+        &all_ref_sim.per_req_simulated,
+        theoretical_static_max,
+        &model,
+        &hardware,
+        &pricing,
+        config.precision,
+        config.monthly_requests,
+    );
+    // Align waste vs. static max to the exact same prefill/HBM cost model as refactor savings
+    // so refactor savings never exceed theoretical static-max waste (quadratic attention + HBM KV parity).
+    cost.monthly_waste_vs_theoretical_usd =
+        round2((cost.monthly_cost_current_usd - all_ref_cost.monthly_cost_current_usd).max(0.0));
 
     let (breakers, bpe_warnings) = detect_breakers(
         events,
