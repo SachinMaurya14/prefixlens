@@ -2,6 +2,9 @@
 
 **Local-first LLM Prefix-Cache Linter, KV-Cache Cost Simulator, Prometheus Calibrator & CI Regression Gate.**
 
+- **Live Demo (WASM, zero upload):** https://prefixlens.vercel.app/
+- **Release `v0.2.0` (CLI binary, Python wheel, offline HTML):** https://github.com/SachinMaurya14/prefixlens/releases/tag/v0.2.0
+
 PrefixLens helps inference, agent, and platform teams running **vLLM**, **SGLang**, **TensorRT-LLM / Dynamo**, or cached-input LLM APIs catch silent prefix-cache regressions—like dynamic timestamps, `request_id` headers, unsorted JSON tool schemas, early RAG blocks, mid-loop system reminders, tool-schema churn, and rolling context compaction—**before** they multiply GPU VRAM and TTFT costs.
 
 Built on a **single pure-Rust core** (`prefixlens-core`) compiled to:
